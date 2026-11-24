@@ -5,18 +5,15 @@ const starterTasks = [
   { id: 4, title: "Go for a little walk", tag: "WELLNESS", done: false },
   { id: 5, title: "Read before bed", tag: "PERSONAL", done: false }
 ];
-
 const taskList = document.querySelector("#task-list");
 const taskForm = document.querySelector("#task-form");
 const taskInput = document.querySelector("#task-input");
-const journalTitle = document.querySelector("#journal-title");
-const journalEntry = document.querySelector("#journal-entry");
+const noteTitle = document.querySelector("#note-title");
+const noteEntry = document.querySelector("#note-entry");
 const wordCount = document.querySelector("#word-count");
-
-let tasks = load("daybook-demo-tasks", starterTasks);
+let tasks = load("scribble-demo-tasks", starterTasks);
 let selectedDate = new Date(2026, 10, 23);
 let displayedMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
-
 function load(key, fallback) {
   try {
     const saved = localStorage.getItem(key);
@@ -34,12 +31,17 @@ function dateKey(date) {
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
 }
-
+// Give older saved tasks a date so they remain visible after this update.
+tasks = tasks.map((task) => ({ ...task, date: task.date || dateKey(selectedDate) }));
+save("scribble-demo-tasks", tasks);
 function renderTasks() {
   taskList.innerHTML = "";
-  tasks.forEach(task => {
+  const dailyTasks = tasks.filter((task) => task.date === dateKey(selectedDate));
+
+  dailyTasks.forEach((task) => {
     const li = document.createElement("li");
     li.className = `task-item${task.done ? " done" : ""}`;
+
     const check = document.createElement("button");
     check.type = "button";
     check.className = `task-check${task.done ? " checked" : ""}`;
@@ -47,67 +49,84 @@ function renderTasks() {
     check.setAttribute("aria-label", task.done ? "Mark task incomplete" : "Mark task complete");
     check.addEventListener("click", () => {
       task.done = !task.done;
-      save("daybook-demo-tasks", tasks);
+      save("scribble-demo-tasks", tasks);
       renderTasks();
     });
+
     const title = document.createElement("span");
     title.className = "task-text";
     title.textContent = task.title;
+
     const tag = document.createElement("span");
     tag.className = `task-tag ${tagClass(task.tag)}`;
     tag.textContent = task.tag;
+
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "delete-task";
     remove.setAttribute("aria-label", `Delete ${task.title}`);
     remove.textContent = "×";
     remove.addEventListener("click", () => {
-      tasks = tasks.filter(item => item.id !== task.id);
-      save("daybook-demo-tasks", tasks);
+      tasks = tasks.filter((item) => item.id !== task.id);
+      save("scribble-demo-tasks", tasks);
       renderTasks();
     });
+
     li.append(check, title, tag, remove);
     taskList.append(li);
   });
-  const completed = tasks.filter(task => task.done).length;
-  const total = tasks.length;
-  const percent = total ? Math.round(completed / total * 100) : 0;
+
+  const completed = dailyTasks.filter((task) => task.done).length;
+  const total = dailyTasks.length;
+  const percent = total ? Math.round((completed / total) * 100) : 0;
   document.querySelector("#completed-count").innerHTML = `${completed} <small>/ ${total}</small>`;
   document.querySelector("#remaining-count").textContent = total - completed;
-  document.querySelector("#progress-percent").innerHTML = `${percent}<small>%</small>`;
+
+  const progressPercent = document.querySelector("#progress-percent");
+  if (progressPercent) {
+    progressPercent.innerHTML = `${percent}<small>%</small>`;
+  }
+
   document.querySelector("#progress-fill").style.width = `${percent}%`;
   document.querySelector("#progress-label").textContent = `${completed} of ${total} done`;
 }
 function tagClass(tag) {
-  return ({ PERSONAL: "tag-personal", "LIFE ADMIN": "tag-life", FOCUS: "tag-focus", WELLNESS: "tag-wellness" })[tag] || "tag-personal";
+  return (
+    { PERSONAL: "tag-personal", "LIFE ADMIN": "tag-life", FOCUS: "tag-focus", WELLNESS: "tag-wellness" }[tag] ||
+    "tag-personal"
+  );
 }
-taskForm.addEventListener("submit", event => {
+taskForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const title = taskInput.value.trim();
   if (!title) return;
-  tasks.push({ id: Date.now(), title, tag: "PERSONAL", done: false });
-  save("daybook-demo-tasks", tasks);
+  tasks.push({ id: Date.now(), title, tag: "PERSONAL", done: false, date: dateKey(selectedDate) });
+  save("scribble-demo-tasks", tasks);
   taskInput.value = "";
   renderTasks();
 });
 document.querySelector("#clear-completed").addEventListener("click", () => {
-  tasks = tasks.filter(task => !task.done);
-  save("daybook-demo-tasks", tasks);
+  tasks = tasks.filter((task) => task.date !== dateKey(selectedDate) || !task.done);
+  save("scribble-demo-tasks", tasks);
   renderTasks();
 });
-
 function renderCalendar() {
   const year = displayedMonth.getFullYear();
   const month = displayedMonth.getMonth();
-  document.querySelector("#month-title").textContent = displayedMonth.toLocaleDateString("en", { month: "long", year: "numeric" });
+  document.querySelector("#month-title").textContent = displayedMonth.toLocaleDateString("en", {
+    month: "long",
+    year: "numeric"
+  });
   const grid = document.querySelector("#calendar-days");
   grid.innerHTML = "";
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const daysInPreviousMonth = new Date(year, month, 0).getDate();
-  const todayKey = dateKey(new Date(2026, 10, 23)); // Demo date for the assignment prototype.
+  const todayKey = dateKey(new Date(2026, 10, 23));
   for (let cell = 0; cell < 42; cell++) {
-    let day, date, other = false;
+    let day,
+      date,
+      other = false;
     if (cell < firstDay) {
       day = daysInPreviousMonth - firstDay + cell + 1;
       date = new Date(year, month - 1, day);
@@ -132,13 +151,16 @@ function renderCalendar() {
       selectedDate = date;
       updateDateLabels();
       renderCalendar();
-      loadJournalForSelectedDate();
+      renderTasks();
+      loadNoteForSelectedDate();
     });
     grid.append(button);
   }
 }
 function updateDateLabels() {
-  const label = selectedDate.toLocaleDateString("en", { weekday: "long", month: "short", day: "numeric" }).toUpperCase();
+  const label = selectedDate
+    .toLocaleDateString("en", { weekday: "long", month: "short", day: "numeric" })
+    .toUpperCase();
   document.querySelector("#top-date").textContent = label;
 }
 document.querySelector("#prev-month").addEventListener("click", () => {
@@ -149,35 +171,29 @@ document.querySelector("#next-month").addEventListener("click", () => {
   displayedMonth.setMonth(displayedMonth.getMonth() + 1);
   renderCalendar();
 });
-
-function loadJournalForSelectedDate() {
-  const entry = load(`daybook-demo-journal-${dateKey(selectedDate)}`, { title: "", content: "" });
-  journalTitle.value = entry.title;
-  journalEntry.value = entry.content;
+function loadNoteForSelectedDate() {
+  const entry = load(`scribble-demo-note-${dateKey(selectedDate)}`, { title: "", content: "" });
+  noteTitle.value = entry.title;
+  noteEntry.value = entry.content;
   updateWordCount();
 }
-function saveJournal() {
-  save(`daybook-demo-journal-${dateKey(selectedDate)}`, {
-    title: journalTitle.value,
-    content: journalEntry.value
-  });
+function saveNote() {
+  save(`scribble-demo-note-${dateKey(selectedDate)}`, { title: noteTitle.value, content: noteEntry.value });
   updateWordCount();
 }
 function updateWordCount() {
-  const words = journalEntry.value.trim() ? journalEntry.value.trim().split(/\s+/).length : 0;
+  const words = noteEntry.value.trim() ? noteEntry.value.trim().split(/\s+/).length : 0;
   wordCount.textContent = `${words} ${words === 1 ? "word" : "words"}`;
 }
-journalTitle.addEventListener("input", saveJournal);
-journalEntry.addEventListener("input", saveJournal);
-
-document.querySelectorAll(".nav-link").forEach(link => {
+noteTitle.addEventListener("input", saveNote);
+noteEntry.addEventListener("input", saveNote);
+document.querySelectorAll(".nav-link").forEach((link) => {
   link.addEventListener("click", () => {
-    document.querySelectorAll(".nav-link").forEach(item => item.classList.remove("active"));
+    document.querySelectorAll(".nav-link").forEach((item) => item.classList.remove("active"));
     link.classList.add("active");
   });
 });
-
 updateDateLabels();
 renderTasks();
 renderCalendar();
-loadJournalForSelectedDate();
+loadNoteForSelectedDate();
