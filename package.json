@@ -1,0 +1,13 @@
+
+{
+  "name": "scribble",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "dependencies": {
+    "mongodb": "^7.9.1"
+  }
+}
